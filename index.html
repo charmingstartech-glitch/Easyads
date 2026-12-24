@@ -1,0 +1,122 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Easy Ads</title>
+<style>
+:root{--bg:#f6f2fb;--card:#fff;--ink:#23132f;--main:#6a1b7a;--soft:#e4d6ee}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#17101d;--card:#231a2b;--ink:#f3ecf7;--main:#a845bc;--soft:#43324f}}
+body{font:17px/1.5 system-ui,sans-serif;max-width:480px;margin:auto;padding:16px;background:var(--bg);color:var(--ink)}
+h1{margin:0}h2{font-size:21px}
+section{display:none;background:var(--card);padding:4px 18px 18px;border-radius:14px}section.on{display:block}
+input,select,textarea,button{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:var(--card);padding:12px;margin:4px 0 12px;border:1px solid var(--soft);border-radius:8px}
+button{background:var(--main);color:#fff;border:0;font-weight:700}button.back{background:none;color:var(--ink)}button:disabled{opacity:.4}
+progress{width:100%;accent-color:var(--main)}canvas{width:100%;border-radius:8px}
+#msg{white-space:pre-wrap;border-left:4px solid var(--main);padding:8px 12px}a{color:inherit}
+</style></head><body>
+<h1>Easy Ads</h1><p>Get customers messaging you on WhatsApp.</p>
+<progress id="bar" max="4" value="1"></progress>
+<div id="msg" role="status">4 short steps. Nothing is spent until you say so.</div>
+
+<section class="on"><h2>Connect your Facebook</h2>
+<p>You need a Facebook Page linked to your WhatsApp number, and an ad account in naira.</p>
+<button id="connect">Connect Facebook</button>
+<label>Ad account<select id="account"></select></label>
+<label>Your Page<select id="page"></select></label>
+<a id="fund" target="_blank" rel="noopener" href="https://business.facebook.com/billing_hub/payment_settings">Add money to your ad account</a> (choose bank transfer if your card fails)
+<button class="next">Next</button></section>
+
+<section><h2>What are you selling?</h2>
+<label>Product name<input id="product" placeholder="Bone straight wig, 16 inches"></label>
+<label>Selling price (₦)<input id="price" type="number"></label>
+<label>What it costs you, with delivery (₦)<input id="cost" type="number"></label>
+<label>Clear photo<input id="photo" type="file" accept="image/*"></label>
+<canvas id="cv" width="1080" height="1080"></canvas>
+<label>Pick your advert words (you can edit)<select id="ideas"></select></label>
+<textarea id="words" rows="4"></textarea>
+<button class="next">Next</button><button class="back">Back</button></section>
+
+<section><h2>Who should see it?</h2>
+<label>City where you can deliver<input id="city" value="Lagos"></label>
+<label>Buyers<select id="who"><option value="0">Everyone</option><option value="2">Mostly women (women only)</option><option value="1">Men only</option></select></label>
+<label>Show it on<select id="where"><option value="facebook">Facebook only (Instagram coming soon)</option></select></label>
+<label>Daily ad money (₦)<input id="budget" type="number" value="3000"></label>
+<p id="total"></p>
+<button id="create">Prepare my ad (free)</button><button class="back">Back</button></section>
+
+<section><h2>Start and watch</h2>
+<button id="start" disabled>Start the ad (spends money)</button>
+<label>How many people have paid you from this ad?<input id="sales" type="number" value="0" min="0"></label>
+<button id="check">Check my money</button>
+<button id="stop">Stop the ad now</button><button class="back">Back</button></section>
+
+<details><summary><b>TikTok ad kit</b> (you post it yourself for now)</summary>
+<p>Fill in step 2 first. Film a 10 to 15 second upright video, then tap below.</p>
+<button id="tt">Write my TikTok plan</button><textarea id="plan" rows="12" readonly></textarea><button id="copy">Copy plan</button></details>
+
+<script>
+const APP_ID='1719833542918886',CONFIG_ID='1844891373227290';
+const $=i=>document.getElementById(i),say=t=>{$('msg').textContent=t;$('msg').scrollIntoView({block:'nearest'})};
+const naira=n=>'₦'+Math.round(n).toLocaleString();
+let insta={},step=0,photo,made=null,sure=false;
+try{made=JSON.parse(localStorage.made2||'null')}catch(e){}
+const show=n=>{step=n;document.querySelectorAll('section').forEach((s,i)=>s.classList.toggle('on',i==n));$('bar').value=n+1};
+const api=(path,method='get',data={})=>new Promise((ok,no)=>FB.api('/'+path,method,data,r=>!r||r.error?no(new Error(r?.error?.error_user_msg||r?.error?.message||'No reply from Facebook')):ok(r)));
+if(APP_ID){window.fbAsyncInit=()=>FB.init({appId:APP_ID,version:'v27.0'});const s=document.createElement('script');s.src='https://connect.facebook.net/en_US/sdk.js';document.body.appendChild(s)}
+
+$('connect').onclick=()=>{if(!window.FB)return say('Facebook is not ready. The site owner must add the App ID, then reload.');
+FB.login(r=>{if(!r.authResponse)return say('Facebook was not connected.');(async()=>{
+const a=await api('me/adaccounts','get',{fields:'name,currency'}),p=await api('me/accounts','get',{fields:'name'});
+for(const x of p.data)if(x.instagram_business_account)insta[x.id]=x.instagram_business_account.id;
+const lists={account:a.data.filter(x=>x.currency=='NGN'),page:p.data};
+for(const id in lists){$(id).textContent='';lists[id].forEach(x=>$(id).add(new Option(x.name,x.id)))}
+say(lists.account.length&&p.data.length?'Connected.':'You need a Facebook Page and a naira (NGN) ad account.')})().catch(e=>say(e.message))},
+{config_id:CONFIG_ID})};
+
+function draw(){const x=$('cv').getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,1080,1080);
+if(photo){const s=Math.min(1080/photo.width,860/photo.height);x.drawImage(photo,(1080-photo.width*s)/2,(860-photo.height*s)/2,photo.width*s,photo.height*s)}
+x.fillStyle='#4a1158';x.fillRect(0,860,1080,220);x.fillStyle='#fff';x.textAlign='center';
+x.font='700 54px system-ui';x.fillText($('product').value,540,945,1000);
+x.font='800 72px system-ui';if($('price').value)x.fillText(naira($('price').value),540,1035)}
+function ideas(){const n=$('product').value||'this',p=$('price').value?naira($('price').value):'a good price';
+const list=[`${n} now available for ${p}. Send us a message to order.`,`Looking for ${n}? Get it for ${p}. Chat with us on WhatsApp.`,`Treat yourself to ${n}, ${p}. Message us to ask about delivery.`];
+$('ideas').textContent='';list.forEach((t,i)=>$('ideas').add(new Option('Style '+(i+1),t)));$('words').value=list[0];draw()}
+$('product').oninput=$('price').oninput=ideas;$('ideas').onchange=()=>$('words').value=$('ideas').value;ideas();
+$('photo').onchange=e=>{const i=new Image();i.onload=()=>{photo=i;draw()};i.src=URL.createObjectURL(e.target.files[0])};
+const total=()=>$('total').textContent=`Runs 5 days. Ad money: ${naira($('budget').value*5)}, plus VAT.`;$('budget').oninput=total;total();
+
+document.querySelectorAll('.back').forEach(b=>b.onclick=()=>show(step-1));
+document.querySelectorAll('.next').forEach(b=>b.onclick=()=>{
+if(step==0&&!($('account').value&&$('page').value))return say('Connect Facebook first.');
+if(step==1){if(!$('product').value||!photo)return say('Add the product name and a photo.');
+const m=$('price').value-$('cost').value;if(!($('cost').value>0&&m>0))return say('Your price must be higher than your cost.');
+say(`You make ${naira(m)} on each sale before ads.`)}
+show(step+1)});
+
+$('create').onclick=async()=>{const act=$('account').value,name=$('product').value,budget=+$('budget').value;
+if(!act||!budget)return say('Enter your daily ad money.');
+$('create').disabled=true;say('Preparing your ad...');
+try{const found=await api('search','get',{type:'adgeolocation',location_types:['city'],country_code:'NG',q:$('city').value});
+if(!found.data[0])throw new Error('City not found. Check the spelling.');
+const img=await api(act+'/adimages','post',{bytes:$('cv').toDataURL('image/jpeg',.9).split(',')[1]});
+const creative=await api(act+'/adcreatives','post',{name,object_story_spec:JSON.stringify({page_id:$('page').value,instagram_user_id:insta[$('page').value],link_data:{image_hash:Object.values(img.images)[0].hash,link:'https://api.whatsapp.com/send',name,message:$('words').value,call_to_action:{type:'WHATSAPP_MESSAGE',value:{app_destination:'WHATSAPP'}}}})});
+const camp=await api(act+'/campaigns','post',{name,objective:'OUTCOME_ENGAGEMENT',status:'PAUSED',special_ad_categories:'[]',is_adset_budget_sharing_enabled:false});
+const targeting={geo_locations:{cities:[{key:found.data[0].key,radius:25,distance_unit:'kilometer'}]},age_min:18,publisher_platforms:$('where').value.split(','),targeting_automation:{advantage_audience:+$('who').value?0:1}};
+if(+$('who').value)targeting.genders=[+$('who').value];
+const set=await api(act+'/adsets','post',{name,campaign_id:camp.id,status:'PAUSED',daily_budget:Math.round(budget*100),end_time:new Date(Date.now()+5*864e5).toISOString(),billing_event:'IMPRESSIONS',optimization_goal:'CONVERSATIONS',destination_type:'WHATSAPP',promoted_object:JSON.stringify({page_id:$('page').value}),bid_strategy:'LOWEST_COST_WITHOUT_CAP',targeting:JSON.stringify(targeting)});
+const ad=await api(act+'/ads','post',{name,adset_id:set.id,creative:JSON.stringify({creative_id:creative.id}),status:'PAUSED'});
+made={camp:camp.id,set:set.id,ad:ad.id,margin:$('price').value-$('cost').value};try{localStorage.made2=JSON.stringify(made)}catch(e){}
+$('start').disabled=false;show(3);say('Your ad is ready and paused.')}
+catch(e){say('Stopped: '+e.message)}$('create').disabled=false};
+
+$('start').onclick=async()=>{if(!sure){sure=true;return say('This spends your money. Tap Start again to confirm.')}sure=false;
+try{for(const id of[made.ad,made.set,made.camp])await api(id,'post',{status:'ACTIVE'});say('Sent to Facebook for review. Reply to WhatsApp messages quickly.')}catch(e){say(e.message)}};
+$('stop').onclick=async()=>{try{await api(made.camp,'post',{status:'PAUSED'});say('Ad stopped.')}catch(e){say('Could not stop it here. Open Ads Manager. '+e.message)}};
+$('check').onclick=async()=>{try{const d=(await api(made.camp+'/insights','get',{fields:'spend,actions',date_preset:'maximum'})).data[0];
+if(!d)return say('No money spent yet.');
+const chats=(d.actions||[]).find(a=>a.action_type.includes('messaging_conversation_started'))?.value||0,sales=+$('sales').value,bad=+d.spend>made.margin/2*Math.max(sales,1);
+if(bad)await api(made.camp,'post',{status:'PAUSED'});
+say(`Spent: ${naira(d.spend)}\nChats started: ${chats}\nPaid customers: ${sales}\nProfit after ads: ${naira(made.margin*sales-d.spend)}\n`+(bad?'Ad stopped to protect your money. Try a new photo or price.':'Looking fine. Keep watching.'))}catch(e){say(e.message)}};
+$('tt').onclick=()=>{const n=$('product').value,p=+$('price').value;if(!n||!p)return say('Add the product name and price in step 2 first.');
+const m=p-$('cost').value;$('plan').value=`VIDEO\n0-3s: Show the finished result up close.\n3-10s: Show ${n} from two or three angles.\nLast 3s: Say "${naira(p)}. Message us to order."\n\nCAPTION\n${n}, ${naira(p)}. Delivery in ${$('city').value}. Message us to order.\n\nPOST IT\n1. Upload the video to your TikTok.\n2. Tap the three dots, then Promote.\n3. Choose the goal closest to more messages or profile visits.\n4. Pick a small budget for a few days.\n\nSTOP RULE\nStop if you spend ${naira(m/2)} and nobody has paid.`};
+$('copy').onclick=()=>navigator.clipboard.writeText($('plan').value).then(()=>say('Copied.'),()=>say('Press and hold the text to copy it.'));
+if(made){$('start').disabled=false;show(3)}
+</script></body></html>
