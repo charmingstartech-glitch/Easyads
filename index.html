@@ -30,10 +30,11 @@ h1{background:linear-gradient(90deg,#ffd21f,#ff9416);color:#17330f;padding:10px 
 <label>Product name<input id="product" placeholder="Bone straight wig, 16 inches"></label>
 <label>Selling price (₦)<input id="price" type="number"></label>
 <label>What it costs you, with delivery (₦)<input id="cost" type="number"></label>
-<label>Clear photo<input id="photo" type="file" accept="image/*"></label>
+<label>Photos (choose up to 10; the first is the cover)<input id="photo" type="file" accept="image/*" multiple></label>
+<label>Or a video ad (optional, used instead of the extra photos)<input id="avid" type="file" accept="video/*"></label>
 <canvas id="cv" width="1080" height="1080"></canvas>
 <label>Pick your advert words (you can edit)<select id="ideas"></select></label>
-<textarea id="words" rows="4"></textarea>
+<textarea id="words" rows="6"></textarea><button id="copyw">Write my sales copy (AI)</button>
 <button class="next">Next</button><button class="back">Back</button></section>
 
 <section><h2>Who should see it?</h2>
@@ -67,10 +68,16 @@ h1{background:linear-gradient(90deg,#ffd21f,#ff9416);color:#17330f;padding:10px 
 <button id="cpy">Copy posts for Instagram or TikTok</button>
 <button id="inbox">Show unanswered comments</button><div id="com"></div></details>
 <details id="agent"><summary><b>AI creator</b></summary>
-<p>Uses your own Claude API key (paid). It stays in this browser. Never share it or use it on a shared phone.</p>
-<input id="key" type="password" placeholder="API key"><input id="kw" placeholder="Keyword, e.g. kind words in marriage">
+<p>Uses your own free Google Gemini key from aistudio.google.com. Limits apply. Do not type private information, and never share your key.</p>
+<input id="key" type="password" placeholder="Gemini API key"><input id="kw" placeholder="Keyword, e.g. kind words in marriage">
 <button id="make">Create post and design</button><textarea id="out" rows="5"></textarea><canvas id="art" width="1080" height="1080"></canvas>
-<button id="usepost">Use in Post to both</button></details>
+<button id="usepost">Use in Post to both</button>
+<h3>Flyer and video</h3>
+<input id="fh" placeholder="Headline"><input id="fd" placeholder="Price or offer"><input id="fc" placeholder="WhatsApp number">
+<label>Photo (optional)<input id="fp" type="file" accept="image/*"></label>
+<select id="fs"><option value="#ffd21f,#ff9416,#17330f">Sunny</option><option value="#d9f7a6,#9ed94a,#17330f">Fresh green</option><option value="#17330f,#2f6b1f,#fff6c2">Deep green</option></select>
+<canvas id="fly" width="1080" height="1350"></canvas>
+<textarea id="cap" rows="3" placeholder="Caption for your flyer or video"></textarea><button id="pf">Post flyer to Facebook and Instagram</button><button id="dlf">Download flyer</button><button id="vid">Make 6-second video</button><a id="dlv"></a><button id="pv" disabled>Post video</button></details>
 <details id="hist"><summary><b>History</b></summary><p>Connect Facebook first.</p><button id="load">Show my ads and posts</button><div id="log"></div></details>
 <details><summary><b>TikTok ad kit</b> (you post it yourself for now)</summary>
 <p>Fill in step 2 first. Film a 10 to 15 second upright video, then tap below.</p>
@@ -124,7 +131,16 @@ $('create').disabled=true;say('Preparing your ad...');
 try{const found=await api('search','get',{type:'adgeolocation',location_types:['city'],country_code:'NG',q:$('city').value});
 if(!found.data[0])throw new Error('City not found. Check the spelling.');
 const img=await api(act+'/adimages','post',{bytes:$('cv').toDataURL('image/jpeg',.9).split(',')[1]});
-const creative=await api(act+'/adcreatives','post',{name,object_story_spec:JSON.stringify({page_id:$('page').value,instagram_user_id:insta[$('page').value],link_data:{image_hash:Object.values(img.images)[0].hash,link:'https://api.whatsapp.com/send',name,message:$('words').value,call_to_action:{type:'WHATSAPP_MESSAGE',value:{app_destination:'WHATSAPP'}}}})});
+const picture=Object.values(img.images)[0].hash,link='https://api.whatsapp.com/send',cta={type:'WHATSAPP_MESSAGE',value:{app_destination:'WHATSAPP'}},msg=$('words').value,vf=$('avid').files[0],more=[...$('photo').files].slice(1,10),story={page_id:$('page').value,instagram_user_id:insta[$('page').value]};
+if(vf){say('Uploading your video. Please wait...');const fd=new FormData();fd.append('access_token',FB.getAccessToken());fd.append('source',vf);
+const up=await(await fetch(`https://graph-video.facebook.com/v27.0/${act}/advideos`,{method:'POST',body:fd})).json();if(up.error)throw new Error(up.error.message);
+let ready;for(let i=0;i<60&&!ready;i++){await new Promise(o=>setTimeout(o,5000));const st=(await api(up.id,'get',{fields:'status'})).status.video_status;if(st=='error')throw new Error('Facebook could not process the video.');ready=st=='ready'}
+if(!ready)throw new Error('The video is taking too long. Try a shorter one.');story.video_data={video_id:up.id,image_hash:picture,message:msg,title:name,call_to_action:cta}}
+else if(more.length){const hashes=[picture];for(const f of more){const b=await createImageBitmap(f),c=document.createElement('canvas');c.width=c.height=1080;const x=c.getContext('2d'),k=Math.min(1080/b.width,1080/b.height);x.fillStyle='#fff';x.fillRect(0,0,1080,1080);x.drawImage(b,(1080-b.width*k)/2,(1080-b.height*k)/2,b.width*k,b.height*k);
+const u=await api(act+'/adimages','post',{bytes:c.toDataURL('image/jpeg',.9).split(',')[1]});hashes.push(Object.values(u.images)[0].hash)}
+story.link_data={link,message:msg,child_attachments:hashes.map(h=>({image_hash:h,link,name,call_to_action:cta}))}}
+else story.link_data={image_hash:picture,link,name,message:msg,call_to_action:cta};
+const creative=await api(act+'/adcreatives','post',{name,object_story_spec:JSON.stringify(story)});
 const camp=await api(act+'/campaigns','post',{name,objective:'OUTCOME_ENGAGEMENT',status:'PAUSED',special_ad_categories:'[]',is_adset_budget_sharing_enabled:false});
 const targeting={geo_locations:{cities:[{key:found.data[0].key,radius:25,distance_unit:'kilometer'}]},age_min:18,publisher_platforms:$('where').value.split(','),targeting_automation:{advantage_audience:+$('who').value?0:1}};
 if(+$('who').value)targeting.genders=[+$('who').value];
@@ -149,7 +165,7 @@ $('fresh').onclick=()=>{made=null;try{localStorage.removeItem('made2')}catch(e){
 let posts=[];
 const fill=list=>{posts=list;show7()};
 $('gen').onclick=()=>{const w=$('gw').value.trim(),f=$('gf').value.trim(),t=$('gt').value.trim();if(!w||!f||!t)return say('Fill in all three boxes first.');
-posts=[`A tip for ${f}:\n${t}\nSave this so you can find it again.`,`Question for ${f}: what is the hardest part for you right now? Tell us in the comments.`,`Hello! We offer ${w}, made for ${f}. Follow this Page for more.`,`Try this today: ${t}\nThen come back and tell us how it went.`,`Which would help you more this week: a short tip or a real-life example? Comment "tip" or "example".`,`Know someone who would find this useful? Share this with them:\n${t}`,`We have ${w}. Send us a message to ask questions or order.`];
+posts=[`A tip for ${f}:\n${t}\nSave this so you can find it again.`,`Question for ${f}: what is the hardest part for you right now? Tell us in the comments.`,`Hello! We offer ${w}, made for ${f}. Follow this Page for more.`,`Try this today: ${t}\nThen come back and tell us how it went.`,`What would you like us to explain next?`,`Worth remembering:\n${t}\nWhat has worked for you?`,`We have ${w}. Send us a message to ask questions or order.`];
 show7()};
 const show7=()=>{$('week').textContent='';posts=posts.map((x,i)=>{const d=document.createElement('div');d.innerHTML=`<b>Day ${i+1}</b><textarea rows="4"></textarea><label>Picture (optional)<input type="file" accept="image/*"></label>`;d.querySelector('textarea').value=x;$('week').append(d);return{d,done:false}});$('sched').disabled=false};
 const myPage=async()=>{const id=$('page').value;if(!id)throw new Error('Connect Facebook first.');const p=await api(id,'get',{fields:'access_token'});return{id,token:p.access_token}};
@@ -186,15 +202,15 @@ $('best').onclick=async()=>{try{const pg=await myPage(),res=await api(pg.id+'/pu
 const score=p=>(p.reactions?.summary.total_count||0)+2*(p.comments?.summary.total_count||0)+3*(p.shares?.count||0);
 const top=res.data.sort((a,b)=>score(b)-score(a)).slice(0,3);$('rank').textContent=top.length?'Make more posts like these:\n\n'+top.map(p=>`${score(p)} points: ${(p.message||'(picture only)').slice(0,80)}`).join('\n\n'):'No posts yet.'}catch(e){say(e.message)}};
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const d=$(b.dataset.go);document.querySelectorAll('details').forEach(x=>x.open=x==d);(d||$('bar')).scrollIntoView()});
-try{$('key').value=localStorage.aikey||''}catch(e){}
+try{$('key').value=localStorage.gkey||''}catch(e){}
 function design(head){const x=$('art').getContext('2d'),g=x.createLinearGradient(0,0,1080,1080);g.addColorStop(0,'#ffd21f');g.addColorStop(1,'#ff9416');x.fillStyle=g;x.fillRect(0,0,1080,1080);
 x.fillStyle='#9ed94a';x.fillRect(0,900,1080,180);x.fillStyle='#17330f';x.textAlign='center';x.font='800 84px system-ui';
 const lines=[''];for(const w of head.split(' ')){const l=(lines.at(-1)+' '+w).trim();if(x.measureText(l).width>940&&lines.at(-1))lines.push(w);else lines[lines.length-1]=l}
 lines.forEach((l,i)=>x.fillText(l,540,480-(lines.length-1)*55+i*110,960));x.font='700 40px system-ui';x.fillText($('page').selectedOptions[0]?.text||'',540,1005,960)}
 $('make').onclick=async()=>{const key=$('key').value.trim(),kw=$('kw').value.trim();if(!key||!kw)return say('Add your API key and a keyword.');$('make').disabled=true;say('Creating...');
-try{localStorage.aikey=key}catch(e){}
-try{const res=await(await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:600,messages:[{role:'user',content:`Write one engaging social media post for a Nigerian small business about: ${kw}. First line: a headline of at most 8 words, no quotes. Then a short caption in plain English ending with a question. Do not invent prices, testimonials or results.`}]})})).json();
-if(res.error)throw new Error(res.error.message);const t=res.content.find(c=>c.type=='text').text.trim().split('\n'),head=t.shift().replace(/[#*"]/g,'').trim();$('out').value=t.join('\n').trim();design(head);say('Done. Read it before posting.')}catch(e){say(e.message)}$('make').disabled=false};
+try{localStorage.gkey=key}catch(e){}
+try{const res=await(await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:`Write one engaging social media post for a Nigerian small business about: ${kw}. First line: a headline of at most 8 words, no quotes. The headline must stop people scrolling without clickbait. Then a short caption in plain English: a strong first line, one useful idea, an honest question that invites real answers, and 3 relevant hashtags. Do not ask people to like, tag, share or comment a word. Do not invent prices, testimonials or results.`}]}]})})).json();
+if(res.error)throw new Error(res.error.message);const t=res.candidates[0].content.parts.map(c=>c.text||'').join('').trim().split('\n'),head=t.shift().replace(/[#*"]/g,'').trim();$('out').value=t.join('\n').trim();design(head);$('fh').value=head;flyer();$('cap').value=$('out').value;say('Done. Read it before posting.')}catch(e){say(e.message)}$('make').disabled=false};
 $('usepost').onclick=()=>{if(!$('out').value)return say('Create a post first.');$('art').toBlob(b=>{const dt=new DataTransfer();dt.items.add(new File([b],'design.png',{type:'image/png'}));$('bp').files=dt.files;$('bt').value=$('out').value;did={};$('grow').open=true;$('both').scrollIntoView();say('Ready. Check it, then tap Post to both now.')})};
 const line=(t)=>{const p=document.createElement('p');p.textContent=t;$('log').append(p);return p};
 $('load').onclick=async()=>{const act=$('account').value;if(!act)return say('Connect Facebook first.');$('log').textContent='';
@@ -203,5 +219,38 @@ for(const c of ads.data){const p=line(`${c.created_time.slice(0,10)} | ${c.name}
 if(c.effective_status=='ACTIVE'){const b=document.createElement('button');b.textContent='Pause this ad';b.onclick=async()=>{try{await api(c.id,'post',{status:'PAUSED'});b.textContent='Paused'}catch(e){say(e.message)}};p.append(b)}}}catch(e){line('Ads: '+e.message)}
 try{const pg=await myPage();for(const[title,path,when]of[['SCHEDULED POSTS','/scheduled_posts','scheduled_publish_time'],['PUBLISHED POSTS','/published_posts','created_time']]){const res=await api(pg.id+path,'get',{access_token:pg.token,limit:20,fields:'message,'+when});line(title);
 for(const x of res.data){const d=new Date(typeof x[when]=='number'?x[when]*1000:x[when]);line(`${d.toLocaleString()} | ${(x.message||'(picture)').slice(0,70)}`)}}}catch(e){line('Posts: '+e.message)}};
+let pic,clip;
+function flyer(t=1){const x=$('fly').getContext('2d'),[a,b,ink]=$('fs').value.split(','),g=x.createLinearGradient(0,0,0,1350),ease=d=>Math.max(0,Math.min(1,(t-d)*4));
+g.addColorStop(0,a);g.addColorStop(1,b);x.globalAlpha=1;x.fillStyle=g;x.fillRect(0,0,1080,1350);x.textAlign='center';x.fillStyle=ink;
+const words=($('fh').value||'Your headline here').split(' '),lines=[''];x.font='800 88px system-ui';for(const w of words){const l=(lines.at(-1)+' '+w).trim();if(x.measureText(l).width>940&&lines.at(-1))lines.push(w);else lines[lines.length-1]=l}
+x.globalAlpha=ease(0);lines.slice(0,3).forEach((l,i)=>x.fillText(l,540,150+i*105,960));
+if(pic){const k=Math.min(920/pic.width,620/pic.height)*(.95+.05*t);x.globalAlpha=ease(.15);x.drawImage(pic,540-pic.width*k/2,760-pic.height*k/2,pic.width*k,pic.height*k)}
+x.globalAlpha=ease(.35);x.font='800 76px system-ui';x.fillText($('fd').value,540,1160,960);
+x.globalAlpha=ease(.55);x.fillStyle='#fff';x.fillRect(0,1210,1080,140);x.fillStyle='#17330f';x.font='700 48px system-ui';x.fillText($('fc').value?'WhatsApp: '+$('fc').value:'Message us to order',540,1297,1000);x.globalAlpha=1}
+['fh','fd','fc','fs'].forEach(i=>$(i).addEventListener('input',()=>flyer()));
+$('fp').onchange=e=>{const i=new Image();i.onload=()=>{pic=i;flyer()};i.src=URL.createObjectURL(e.target.files[0])};flyer();
+const save=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()};
+$('dlf').onclick=()=>$('fly').toBlob(b=>save(b,'flyer.png'));
+$('vid').onclick=()=>{const c=$('fly');if(!c.captureStream||!window.MediaRecorder)return say('This browser cannot make video. Try the latest Chrome.');
+const type=MediaRecorder.isTypeSupported('video/mp4')?'video/mp4':'video/webm',rec=new MediaRecorder(c.captureStream(30),{mimeType:type}),parts=[];$('vid').disabled=true;say('Making video. Keep this screen open.');
+rec.ondataavailable=e=>parts.push(e.data);rec.onstop=()=>{const blob=new Blob(parts,{type}),a=$('dlv');clip=blob;$('pv').disabled=false;a.href=URL.createObjectURL(blob);a.download='advert.'+type.split('/')[1];a.textContent='Download video';$('vid').disabled=false;flyer();say('Video ready. Tap Download video.')};
+const start=performance.now();rec.start();(function frame(now){const t=(now-start)/6000;flyer(Math.min(1,Math.max(0,t)));t<1?requestAnimationFrame(frame):rec.stop()})(start)};
+$('pf').onclick=()=>{const text=$('cap').value.trim();if(!text)return say('Write a caption first.');if($('both').disabled)return;$('fly').toBlob(b=>{const dt=new DataTransfer();dt.items.add(new File([b],'flyer.png',{type:'image/png'}));$('bp').files=dt.files;$('bt').value=text;did={};$('both').click()})};
+let vdone={};
+$('pv').onclick=async()=>{const text=$('cap').value.trim();if(!clip||!text)return say('Make a video and write a caption first.');$('pv').disabled=true;
+const wait=ms=>new Promise(o=>setTimeout(o,ms));
+try{const pg=await myPage(),ig=insta[pg.id];if(vdone.clip!==clip)vdone={clip};
+if(!vdone.fb){say('Uploading video to Facebook...');const fd=new FormData();fd.append('access_token',pg.token);fd.append('description',text);fd.append('source',clip,'advert.'+clip.type.split('/')[1]);
+const res=await(await fetch(`https://graph-video.facebook.com/v27.0/${pg.id}/videos`,{method:'POST',body:fd})).json();if(res.error)throw new Error(res.error.message);vdone.fb=res.id}
+if(!ig||clip.type!='video/mp4'){say('Video sent to Facebook. Instagram was skipped: it needs a linked account and an MP4 video.')}else{say('Sending to Instagram. Please wait...');
+let url;for(let i=0;i<20&&!url;i++){await wait(5000);url=(await api(vdone.fb,'get',{fields:'source',access_token:pg.token})).source}
+if(!url)throw new Error('Facebook is still processing. Tap Post video again later.');
+const box=await api(ig+'/media','post',{media_type:'REELS',video_url:url,caption:text});let ok;
+for(let i=0;i<30&&!ok;i++){await wait(5000);const st=(await api(box.id,'get',{fields:'status_code'})).status_code;if(st=='ERROR')throw new Error('Instagram could not process this video.');ok=st=='FINISHED'}
+if(!ok)throw new Error('Instagram is taking too long.');await api(ig+'/media_publish','post',{creation_id:box.id});clip=null;say('Video posted to Facebook and Instagram.')}}
+catch(e){say((vdone.fb?'It is on Facebook, but Instagram failed: ':'')+e.message)}$('pv').disabled=!clip};
+$('copyw').onclick=async()=>{const key=$('key').value.trim(),n=$('product').value;if(!n)return say('Add the product name first.');if(!key)return say('Add your Gemini key in AI creator first.');$('copyw').disabled=true;say('Writing...');
+try{const res=await(await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:`Write persuasive Facebook ad copy for: ${n}, price ${naira($('price').value)}, sold in Nigeria. Plain English, under 90 words: a strong hook, the benefit, why act, then ask the reader to send a WhatsApp message. Do not invent facts, testimonials, discounts, scarcity or guarantees. Do not assume the reader's personal situation. Return only the ad text.`}]}]})})).json();
+if(res.error)throw new Error(res.error.message);$('words').value=res.candidates[0].content.parts.map(c=>c.text||'').join('').trim();say('Sales copy ready. Check every claim before using it.')}catch(e){say(e.message)}$('copyw').disabled=false};
 if(made){$('start').disabled=false;show(3)}
 </script></body></html>
